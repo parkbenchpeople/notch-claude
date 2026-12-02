@@ -1,49 +1,85 @@
 import Foundation
 
-/// User settings, stored in UserDefaults. All of them can be changed from the menu bar icon.
+/// UserDefaults keys. The settings window binds to the same keys with @AppStorage.
+enum PrefKey {
+    static let onlyWhenRunning = "onlyWhenRunning"
+    static let hideWhenIdle = "hideWhenIdle"
+    static let peekOnChange = "peekOnChange"
+    static let openOnHover = "openOnHover"
+    static let gestures = "gestures"
+    static let haptics = "haptics"
+    static let hoverDelay = "hoverDelay"
+    static let swipeThreshold = "swipeThreshold"
+
+    static let permissionButtons = "permissionButtons"
+    static let permissionWait = "permissionWait"
+    static let errorState = "errorState"
+    static let outOfTokensState = "outOfTokensState"
+    static let sweat = "sweat"
+    static let subagents = "subagents"
+    static let taskProgress = "taskProgress"
+    static let usageRings = "usageRings"
+    static let compactRing = "compactRing"
+    static let hideMenuBarIcon = "hideMenuBarIcon"
+}
+
+/// User settings, stored in UserDefaults. Read live, so a change in the settings window applies at once.
 final class Preferences {
+    static let defaults: [String: Any] = [
+        PrefKey.onlyWhenRunning: true,
+        PrefKey.hideWhenIdle: false,
+        PrefKey.peekOnChange: true,
+        PrefKey.openOnHover: true,
+        PrefKey.gestures: true,
+        PrefKey.haptics: true,
+        PrefKey.hoverDelay: 0.3,          // Atoll uses 0.3 s too
+        PrefKey.swipeThreshold: 200.0,
+
+        PrefKey.permissionButtons: true,
+        PrefKey.permissionWait: 60,
+        PrefKey.errorState: true,
+        PrefKey.outOfTokensState: true,
+        PrefKey.sweat: true,
+        PrefKey.subagents: true,
+        PrefKey.taskProgress: true,
+        PrefKey.usageRings: true,
+        PrefKey.compactRing: false,
+        PrefKey.hideMenuBarIcon: false,
+    ]
+
     private let d = UserDefaults.standard
 
-    private func bool(_ key: String, _ fallback: Bool) -> Bool { d.object(forKey: key) as? Bool ?? fallback }
-
-    /// Hide the notch view completely while Claude is Ready (only show when something happens).
-    var hideWhenIdle: Bool {
-        get { bool("hideWhenIdle", false) }
-        set { d.set(newValue, forKey: "hideWhenIdle") }
+    init() {
+        d.register(defaults: Self.defaults)
     }
 
-    /// Pop the notch open for a few seconds when Claude needs you or finishes.
-    var peekOnChange: Bool {
-        get { bool("peekOnChange", true) }
-        set { d.set(newValue, forKey: "peekOnChange") }
-    }
+    private func flag(_ key: String) -> Bool { d.bool(forKey: key) }
 
-    /// Open the details when the pointer rests on the notch.
-    var openOnHover: Bool {
-        get { bool("openOnHover", true) }
-        set { d.set(newValue, forKey: "openOnHover") }
-    }
+    /// Only show the notch view while a Claude Code session is open.
+    var onlyWhenRunning: Bool { flag(PrefKey.onlyWhenRunning) }
 
-    /// Two-finger swipe down on the notch opens it, swipe up closes it.
-    var gestures: Bool {
-        get { bool("gestures", true) }
-        set { d.set(newValue, forKey: "gestures") }
-    }
+    /// Hide the notch view while Claude is Ready (only show when something happens).
+    var hideWhenIdle: Bool { flag(PrefKey.hideWhenIdle) }
 
-    var haptics: Bool {
-        get { bool("haptics", true) }
-        set { d.set(newValue, forKey: "haptics") }
-    }
+    /// Pop the notch open when Claude needs you, finishes, hits an error or runs out of tokens.
+    var peekOnChange: Bool { flag(PrefKey.peekOnChange) }
 
-    /// How long the pointer has to rest on the notch before it opens (Atoll uses 0.3 s too).
-    var hoverDelay: Double {
-        get { d.object(forKey: "hoverDelay") as? Double ?? 0.3 }
-        set { d.set(newValue, forKey: "hoverDelay") }
-    }
+    var openOnHover: Bool { flag(PrefKey.openOnHover) }
+    var gestures: Bool { flag(PrefKey.gestures) }
+    var haptics: Bool { flag(PrefKey.haptics) }
+    var hoverDelay: Double { d.double(forKey: PrefKey.hoverDelay) }
+    var swipeThreshold: CGFloat { CGFloat(d.double(forKey: PrefKey.swipeThreshold)) }
 
-    /// How far (in scroll points) a swipe has to travel to open or close.
-    var swipeThreshold: CGFloat {
-        get { CGFloat(d.object(forKey: "swipeThreshold") as? Double ?? 200) }
-        set { d.set(Double(newValue), forKey: "swipeThreshold") }
-    }
+    var permissionButtons: Bool { flag(PrefKey.permissionButtons) }
+    /// Seconds Claude waits for an answer in the notch before asking in the terminal.
+    var permissionWait: Int { min(290, max(10, d.integer(forKey: PrefKey.permissionWait))) }
+    var errorState: Bool { flag(PrefKey.errorState) }
+    var outOfTokensState: Bool { flag(PrefKey.outOfTokensState) }
+    var sweat: Bool { flag(PrefKey.sweat) }
+    var subagents: Bool { flag(PrefKey.subagents) }
+    var taskProgress: Bool { flag(PrefKey.taskProgress) }
+    var usageRings: Bool { flag(PrefKey.usageRings) }
+    var compactRing: Bool { flag(PrefKey.compactRing) }
+    /// Open the app again (Applications, Spotlight) to get to Settings when the icon is hidden.
+    var hideMenuBarIcon: Bool { flag(PrefKey.hideMenuBarIcon) }
 }

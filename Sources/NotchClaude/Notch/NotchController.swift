@@ -37,6 +37,10 @@ final class NotchController: ObservableObject {
     private var scrollMonitor: Any?
     private var scrollAccum: CGFloat = 0
 
+    // Permission questions: when each was first shown, and which ones you swiped away.
+    private var permissionSeen: [String: Double] = [:]
+    private var permissionDismissed = Set<String>()
+
     init(store: SessionStore, prefs: Preferences) {
         self.store = store
         self.prefs = prefs
@@ -71,6 +75,30 @@ final class NotchController: ObservableObject {
             .sink { [weak self] m in MainActor.assumeIsolated { self?.moodChanged(m) } }
             .store(in: &bag)
 
+        store.$permissions
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] list in MainActor.assumeIsolated { self?.permissionsChanged(list) } }
+            .store(in: &bag)
+
+        // Claude opened or closed: show or hide the notch view.
+        store.$sessions
+            .map(\.isEmpty)
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.settingsChanged() } }
+            .store(in: &bag)
+
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.store.settingsChanged()
+                    self?.settingsChanged()
+                    self?.store.refresh()
+                }
+            }
+            .store(in: &bag)
+
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .debounce(for: .milliseconds(400), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.screensChanged() } }
@@ -84,7 +112,13 @@ final class NotchController: ObservableObject {
 
     /// What the notch shows when nothing is going on.
     var resting: Presentation {
-        prefs.hideWhenIdle && store.mood == .idle ? .hidden : .compact
+        if prefs.onlyWhenRunning && store.sessions.isEmpty && !store.isPreview { return .hidden }
+        return prefs.hideWhenIdle && store.mood == .idle ? .hidden : .compact
+    }
+
+    /// A permission question is open and you haven't swiped it away: keep the notch open.
+    private var holdOpen: Bool {
+        store.permissions.contains { !permissionDismissed.contains($0.id) }
     }
 
     private func apply(_ p: Presentation, force: Bool = false) {
@@ -109,12 +143,14 @@ final class NotchController: ObservableObject {
     func close() {
         peekTask?.cancel()
         peekTask = nil
+        for r in store.permissions { permissionDismissed.insert(r.id) }
         apply(resting)
     }
 
     /// Settings changed: show or hide the compact view to match.
     func settingsChanged() {
         if presentation != .expanded { apply(resting) }
+        else if store.sessions.isEmpty && prefs.onlyWhenRunning && !isHovering && peekTask == nil && !holdOpen { apply(resting) }
     }
 
     /// Open for a while, then go back to resting unless the pointer is on the notch.
@@ -125,7 +161,7 @@ final class NotchController: ObservableObject {
             try? await Task.sleep(for: .seconds(seconds))
             guard let self, !Task.isCancelled else { return }
             self.peekTask = nil
-            if !self.isHovering { self.apply(self.resting) }
+            if !self.isHovering && !self.holdOpen { self.apply(self.resting) }
         }
     }
 
@@ -136,8 +172,10 @@ final class NotchController: ObservableObject {
             if presentation == .hidden { apply(.compact) }
             return
         }
-        if prefs.peekOnChange, m == .waiting || m == .done {
-            peek(seconds: m == .waiting ? 4 : 3)
+        if holdOpen {
+            open()
+        } else if prefs.peekOnChange, [.waiting, .done, .failed, .limited].contains(m) {
+            peek(seconds: m == .done ? 3 : 5)
         } else if peekTask == nil, presentation != .expanded {
             apply(resting)
         } else if presentation == .hidden {
@@ -158,6 +196,40 @@ final class NotchController: ObservableObject {
             self.presentation = .hidden
             self.apply(target == .hidden ? self.resting : target)
         }
+    }
+
+    // MARK: Permissions
+
+    func permissionShownAt(_ id: String) -> Double {
+        permissionSeen[id] ?? Date().timeIntervalSince1970
+    }
+
+    private func permissionsChanged(_ list: [PermissionRequest]) {
+        let now = Date().timeIntervalSince1970
+        var isNew = false
+        for r in list where permissionSeen[r.id] == nil {
+            permissionSeen[r.id] = now
+            isNew = true
+        }
+        let ids = Set(list.map(\.id))
+        permissionSeen = permissionSeen.filter { ids.contains($0.key) }
+        permissionDismissed = permissionDismissed.filter { ids.contains($0) }
+        if isNew {
+            Haptics.tap(enabled: prefs.haptics)
+            peekTask?.cancel()
+            peekTask = nil
+            hoverOpenSuppressed = false
+            apply(.expanded)
+        } else if list.isEmpty, presentation == .expanded, !isHovering, peekTask == nil {
+            apply(resting)
+        }
+    }
+
+    func answer(_ r: PermissionRequest, allow: Bool?) {
+        Haptics.tap(enabled: prefs.haptics)
+        store.answer(r, allow: allow)
+        if allow == nil { store.activate(store.sessions.first { $0.id == r.sessionId }) }
+        if !holdOpen && !isHovering { apply(resting) }
     }
 
     // MARK: Clicks
@@ -214,7 +286,7 @@ final class NotchController: ObservableObject {
         hoverOpenSuppressed = false
         scrollAccum = 0
         if gestureNudge != 0 { withAnimation(.smooth) { gestureNudge = 0 } }
-        guard presentation == .expanded else { return }
+        guard presentation == .expanded, !holdOpen else { return }
         peekTask?.cancel()
         peekTask = nil
         apply(resting)

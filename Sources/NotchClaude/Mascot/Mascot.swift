@@ -5,10 +5,10 @@ import QuartzCore
 // 1-unit grid where the body spans x 6...100 and the feet touch the ground at y = 84.
 // Everything is drawn procedurally every frame from the current mood + elapsed time.
 
-enum Mood: String { case idle, working, waiting, done }
+enum Mood: String { case idle, working, waiting, done, failed, limited }
 
 struct ArmPose { var dx: CGFloat = 0; var dy: CGFloat = 0; var rot: CGFloat = 0 }
-enum EyeStyle { case normal, focused, happy }
+enum EyeStyle { case normal, focused, happy, cross, closed }
 
 struct Pose {
     var gx: CGFloat = 0, gy: CGFloat = 0
@@ -29,6 +29,9 @@ struct MascotScene {
     var t: Double          // seconds since this mood started
     var title: String
     var subtitle: String
+    var sweat = false      // Notch Claude: context or usage is running out
+    var alert = false      // Notch Claude: a tool just failed (red "!" while working)
+    var tint: CGColor? = nil   // Notch Claude: body colour for the helper mascots
 }
 
 // MARK: - Geometry & palette
@@ -70,6 +73,9 @@ private enum C {
     static let ink = rgb(0x1E1E1E)
     static let flagDark = rgb(0x4A4A4A)   // visible on the black notch
     static let paper = rgb(0xF4F1EA)
+    static let alert = rgb(0xE8665C)
+    static let sweat = rgb(0x8FD3FF)
+    static let snore = rgb(0xB9C6FF)
     static let confetti: [CGColor] = [0xD97757, 0xF2C14E, 0x6FB7E8, 0x8BD17C, 0xE86FA8, 0xF4F1EA].map(rgb)
 }
 
@@ -257,6 +263,37 @@ private func waitingPose(_ t: Double) -> Pose {
     return p
 }
 
+// Notch Claude: an error. A quick shake, then a slump with crossed-out eyes and a deep sigh now and then.
+private func failedPose(_ t: Double) -> Pose {
+    var p = Pose()
+    let shake = t < 0.5 ? sin(t * 40) * (1 - t / 0.5) : 0
+    p.bodyDX = CGFloat(3 * shake)
+    let slump = power2Out(seg(t, 0.3, 0.8))
+    p.bodyRot = CGFloat(-6 * slump)
+    p.bodyDY = CGFloat(4 * slump)
+    p.bodySY = 1 - 0.04 * CGFloat(slump)
+    p.lArm.dy = CGFloat(6 * slump)
+    p.rArm.dy = CGFloat(6 * slump)
+    if t > 1 { p.bodySY -= 0.015 * CGFloat(sin((t - 1) * 2 * .pi / 3.2)) }
+    for i in 0..<4 { p.legRot[i] = p.bodyRot * 0.6 }
+    p.eyes = .cross
+    return p
+}
+
+// Notch Claude: out of tokens. Sunk down, legs folded, eyes shut, slow deep breaths.
+private func sleepPose(_ t: Double) -> Pose {
+    var p = Pose()
+    let b = sin(t * 2 * .pi / 4.0)
+    p.bodySY = 1 + 0.035 * CGFloat(b)
+    p.bodyDY = 6 - 1.5 * CGFloat(b)
+    p.bodyRot = 2
+    p.lArm.dy = 7 - CGFloat(b)
+    p.rArm.dy = 7 - CGFloat(b)
+    for i in 0..<4 { p.legSY[i] = 0.7 }
+    p.eyes = .closed
+    return p
+}
+
 private let celebrateDuration = 3.0   // three full stomp cycles (24 frames x 125 ms)
 private let stompFrame = 0.125
 
@@ -369,7 +406,11 @@ private func viewTop(_ sc: MascotScene) -> CGFloat {
 
 enum Renderer {
     /// Draws the scene into `bounds` of a flipped view.
+    /// Body colour for the current draw: the scene's tint (helper mascots) or Claude's clay.
+    private static var bodyColor: CGColor = C.clay
+
     static func draw(_ c: CGContext, bounds: CGRect, scene: MascotScene, compact: Bool) {
+        bodyColor = scene.tint ?? C.clay
         let s0 = bounds.height / G.viewUnits
         let top = viewTop(scene)
         let s = bounds.height / (G.ground + 3 - top)
@@ -414,6 +455,21 @@ enum Renderer {
                 let tf = t - celebrateDuration
                 drawMascot(c, flagPose(tf), bodyProp: { c in drawFlag(c, tf) })
             }
+
+        case .failed:
+            drawMascot(c, failedPose(t))
+            drawGlyph(c, exclamationGlyph, color: C.alert, at: CGPoint(x: 112, y: -14), t: t, wobble: t < 0.6)
+
+        case .limited:
+            drawMascot(c, sleepPose(t))
+            drawSnore(c, t)
+        }
+
+        if sc.alert && sc.mood == .working {
+            drawGlyph(c, exclamationGlyph, color: C.alert, at: CGPoint(x: -10, y: -16), t: t, wobble: true)
+        }
+        if sc.sweat && sc.mood != .limited && sc.mood != .done {
+            drawSweat(c, t)
         }
     }
 
@@ -442,7 +498,7 @@ enum Renderer {
         // Legs pivot at the feet and are clipped at the ground so stretching never pokes through.
         c.saveGState()
         c.clip(to: CGRect(x: -60, y: -80, width: 300, height: 80 + G.ground))
-        c.setFillColor(C.clay)
+        c.setFillColor(bodyColor)
         for i in 0..<4 {
             c.saveGState()
             if p.legHipPivot {
@@ -470,7 +526,7 @@ enum Renderer {
 
         c.saveGState()
         applyBody(c, p)
-        c.setFillColor(C.clay)
+        c.setFillColor(bodyColor)
         var arms = [(p.lArm, G.lArm, G.lPivot)]
         if !p.rArmHidden {
             var r = G.rArm; r.size.width += p.rArmReach
@@ -510,6 +566,14 @@ enum Renderer {
                 c.fill(CGRect(x: cx - 6, y: hy, width: 12, height: 6))
                 c.fill(CGRect(x: cx - 12, y: hy + 6, width: 6, height: 6))
                 c.fill(CGRect(x: cx + 6, y: hy + 6, width: 6, height: 6))
+            case .cross:
+                // Pixel "x": four corners and the middle of a 3 x 3 grid.
+                let k = G.eyeSize / 3
+                for (cx, cy) in [(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)] {
+                    c.fill(CGRect(x: x + CGFloat(cx) * k, y: y + CGFloat(cy) * k, width: k + 0.3, height: k + 0.3))
+                }
+            case .closed:
+                c.fill(CGRect(x: x, y: y + 6, width: G.eyeSize, height: 3))
             }
         }
     }
@@ -739,6 +803,84 @@ enum Renderer {
             }
         }
         c.beginPath(); c.addRects(rects); c.fillPath()
+        c.restoreGState()
+    }
+
+    // MARK: Notch Claude extras
+
+    private static let exclamationGlyph = [
+        "##",
+        "##",
+        "##",
+        "##",
+        "..",
+        "##",
+    ]
+
+    private static let zGlyph = [
+        "####",
+        "...#",
+        "..#.",
+        ".#..",
+        "####",
+    ]
+
+    private static func fillGlyph(_ c: CGContext, _ glyph: [String], px: CGFloat) {
+        var rects: [CGRect] = []
+        for (r, row) in glyph.enumerated() {
+            for (col, ch) in row.enumerated() where ch == "#" {
+                rects.append(CGRect(x: CGFloat(col) * px, y: CGFloat(r) * px, width: px, height: px))
+            }
+        }
+        c.beginPath(); c.addRects(rects); c.fillPath()
+    }
+
+    /// A pixel glyph that pops up when the mood starts and then bobs gently.
+    private static func drawGlyph(_ c: CGContext, _ glyph: [String], color: CGColor, at o: CGPoint, t: Double, wobble: Bool) {
+        let px: CGFloat = 4
+        let h = px * CGFloat(glyph.count)
+        let pop = power2Out(seg(t, 0, 0.2))
+        let bob = 2 * sin(t * 2 * .pi / 1.4)
+        let tilt: CGFloat = wobble ? CGFloat(10 * sin(t * 18)) : 0
+        c.saveGState()
+        c.translateBy(x: o.x + px, y: o.y + h - CGFloat(bob))
+        c.rotate(by: rad(tilt))
+        c.scaleBy(x: CGFloat(pop), y: CGFloat(pop))
+        c.translateBy(x: -px, y: -h)
+        c.setFillColor(color)
+        fillGlyph(c, glyph, px: px)
+        c.restoreGState()
+    }
+
+    /// Three Z's drifting up and to the right, fading out, one after another.
+    private static func drawSnore(_ c: CGContext, _ t: Double) {
+        let period = 2.4
+        for i in 0..<3 {
+            let u = fmod(t - Double(i) * period / 3, period) / period   // 0...1 over its life
+            guard t >= Double(i) * period / 3 else { continue }
+            let px: CGFloat = i == 1 ? 3 : (i == 2 ? 3.5 : 2.5)
+            let x = 96 + CGFloat(u) * 18
+            let y = 4 - CGFloat(u) * 24
+            c.saveGState()
+            c.setAlpha(CGFloat(u < 0.15 ? u / 0.15 : (u > 0.75 ? (1 - u) / 0.25 : 1)))
+            c.translateBy(x: x, y: y)
+            c.setFillColor(C.snore)
+            fillGlyph(c, zGlyph, px: px)
+            c.restoreGState()
+        }
+    }
+
+    /// Sweat drops sliding off both sides of the head.
+    private static func drawSweat(_ c: CGContext, _ t: Double) {
+        c.saveGState()
+        c.setFillColor(C.sweat)
+        for (i, x) in [CGFloat(2), CGFloat(101)].enumerated() {
+            let u = fmod(t + Double(i) * 0.55, 1.1) / 1.1
+            let y = 2 + CGFloat(u) * 16
+            c.setAlpha(CGFloat(u > 0.7 ? (1 - u) / 0.3 : 1))
+            c.fill(CGRect(x: x + 1.5, y: y, width: 3, height: 3))       // tip
+            c.fill(CGRect(x: x, y: y + 3, width: 6, height: 5))         // drop
+        }
         c.restoreGState()
     }
 
