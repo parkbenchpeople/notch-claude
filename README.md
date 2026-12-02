@@ -4,6 +4,9 @@ A little Claude guy in your MacBook notch that shows what Claude Code is doing.
 
 Notch Claude is a fork of [Touchbar Claude](https://github.com/nokzon/touchbar-claude) by Janelle Tan. Same mascot, same animations, same Claude Code hooks. It just lives in the notch now, since most Macs no longer have a Touch Bar.
 
+
+<img width="640" height="360" alt="Notch Claude (minimal)" src="https://github.com/user-attachments/assets/a6bd91e1-e04a-45ee-9694-1971f6166953" />
+
 <br>
 
 ## What it shows
