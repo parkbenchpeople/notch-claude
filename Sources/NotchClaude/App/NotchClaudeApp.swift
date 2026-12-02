@@ -7,7 +7,7 @@ import Cocoa
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let prefs = Preferences()
-    let store = SessionStore()
+    lazy var store = SessionStore(prefs: prefs)
     var controller: NotchController!
     var menuBar: MenuBar!
 
@@ -15,7 +15,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.start()
         controller = NotchController(store: store, prefs: prefs)
         controller.start()
-        menuBar = MenuBar(store: store, controller: controller, prefs: prefs)
+        menuBar = MenuBar(store: store, controller: controller)
+    }
+
+    func applicationWillTerminate(_ n: Notification) {
+        store.stop()   // any permission question still open goes back to the terminal
     }
 }
 

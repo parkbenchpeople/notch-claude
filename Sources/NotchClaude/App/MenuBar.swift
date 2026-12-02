@@ -6,7 +6,6 @@ import Combine
 final class MenuBar: NSObject, NSMenuDelegate {
     private let store: SessionStore
     private let controller: NotchController
-    private let prefs: Preferences
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var bag = Set<AnyCancellable>()
@@ -14,10 +13,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
     static let authorURL = URL(string: "https://github.com/parkbenchpeople")!
     static let upstreamURL = URL(string: "https://github.com/nokzon/touchbar-claude")!
 
-    init(store: SessionStore, controller: NotchController, prefs: Preferences) {
+    init(store: SessionStore, controller: NotchController) {
         self.store = store
         self.controller = controller
-        self.prefs = prefs
         super.init()
         item.button?.image = MascotIcon.image(store.mood)
         item.button?.toolTip = "Notch Claude"
@@ -40,21 +38,19 @@ final class MenuBar: NSObject, NSMenuDelegate {
         add(menu, "Jump to Claude", #selector(jump))
         menu.addItem(.separator())
 
-        toggle(menu, "Show in notch while Ready", !prefs.hideWhenIdle, #selector(toggleIdle(_:)))
-        toggle(menu, "Pop open when Claude needs you or is done", prefs.peekOnChange, #selector(togglePeek(_:)))
-        toggle(menu, "Open on hover", prefs.openOnHover, #selector(toggleHover(_:)))
-        toggle(menu, "Swipe down to open, up to close", prefs.gestures, #selector(toggleGestures(_:)))
-        toggle(menu, "Haptic feedback", prefs.haptics, #selector(toggleHaptics(_:)))
-        menu.addItem(.separator())
-
         let previewMenu = NSMenu()
-        for (title, m) in [("Ready", Mood.idle), ("Building", .working), ("Needs you", .waiting), ("Done", .done)] {
+        let previews: [(String, Mood)] = [
+            ("Ready", .idle), ("Building", .working), ("Needs you", .waiting), ("Done", .done),
+            ("Error", .failed), ("Out of tokens", .limited),
+        ]
+        for (title, m) in previews {
             let it = previewMenu.addItem(withTitle: title, action: #selector(preview(_:)), keyEquivalent: "")
             it.target = self
             it.representedObject = m.rawValue
         }
         let p = menu.addItem(withTitle: "Preview animation", action: nil, keyEquivalent: "")
         menu.setSubmenu(previewMenu, for: p)
+        add(menu, "Settings…", #selector(openSettings)).keyEquivalent = ","
         menu.addItem(.separator())
 
         add(menu, "Made by Parkbench People", #selector(openAuthor))
@@ -71,10 +67,6 @@ final class MenuBar: NSObject, NSMenuDelegate {
         return it
     }
 
-    private func toggle(_ menu: NSMenu, _ title: String, _ on: Bool, _ action: Selector) {
-        add(menu, title, action).state = on ? .on : .off
-    }
-
     func menuWillOpen(_ menu: NSMenu) {
         let s = MoodEngine.scene(store)
         statusLine.title = "\(s.title.trimmingCharacters(in: CharacterSet(charactersIn: "."))): \(s.subtitle)"
@@ -84,32 +76,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     @objc private func showDetails() { controller.peek(seconds: 8) }
     @objc private func jump() { controller.tap() }
-
-    @objc private func toggleIdle(_ sender: NSMenuItem) {
-        prefs.hideWhenIdle.toggle()
-        sender.state = prefs.hideWhenIdle ? .off : .on
-        controller.settingsChanged()
-    }
-
-    @objc private func togglePeek(_ sender: NSMenuItem) {
-        prefs.peekOnChange.toggle()
-        sender.state = prefs.peekOnChange ? .on : .off
-    }
-
-    @objc private func toggleHover(_ sender: NSMenuItem) {
-        prefs.openOnHover.toggle()
-        sender.state = prefs.openOnHover ? .on : .off
-    }
-
-    @objc private func toggleGestures(_ sender: NSMenuItem) {
-        prefs.gestures.toggle()
-        sender.state = prefs.gestures ? .on : .off
-    }
-
-    @objc private func toggleHaptics(_ sender: NSMenuItem) {
-        prefs.haptics.toggle()
-        sender.state = prefs.haptics ? .on : .off
-    }
+    @objc private func openSettings() { SettingsWindow.show() }
 
     @objc private func preview(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let m = Mood(rawValue: raw) else { return }

@@ -24,24 +24,31 @@ p = sys.argv[1]
 s = json.load(open(p))
 hooks = s.get("hooks", {})
 for ev in list(hooks):
-    hooks[ev] = [g for g in hooks[ev] if not any("claudebar-hook" in h.get("command", "") for h in g.get("hooks", []))]
+    hooks[ev] = [g for g in hooks[ev] if not any(k in h.get("command", "") for h in g.get("hooks", []) for k in ("claudebar-hook", "notchclaude-"))]
     if not hooks[ev]: del hooks[ev]
 if not hooks: s.pop("hooks", None)
 if "claudebar" in s.get("statusLine", {}).get("command", ""): s.pop("statusLine")
 json.dump(s, open(p, "w"), indent=2)
 PY
     rm -rf "$HOOK_DIR"
+  else
+    rm -f "$HOOK_DIR"/notchclaude-*.sh
+    rm -rf "$HOOK_DIR/events" "$HOOK_DIR/permissions" "$HOOK_DIR/pids" "$HOOK_DIR/notch"
   fi
   echo "Notch Claude removed."
   exit 0
 fi
 
-./build.sh
+sh ./build.sh
 mkdir -p "$HOOK_DIR"
 cp hooks/claudebar-hook.sh "$HOOK_DIR/claudebar-hook.sh"
 chmod +x "$HOOK_DIR/claudebar-hook.sh"
 cp hooks/claudebar-statusline.sh "$HOOK_DIR/claudebar-statusline.sh"
 chmod +x "$HOOK_DIR/claudebar-statusline.sh"
+cp hooks/notchclaude-event.sh "$HOOK_DIR/notchclaude-event.sh"
+chmod +x "$HOOK_DIR/notchclaude-event.sh"
+cp hooks/notchclaude-permission.sh "$HOOK_DIR/notchclaude-permission.sh"
+chmod +x "$HOOK_DIR/notchclaude-permission.sh"
 
 mkdir -p "$(dirname "$SETTINGS")"
 [ -f "$SETTINGS" ] && cp "$SETTINGS" "$SETTINGS.notchclaude-backup"
@@ -49,23 +56,45 @@ python3 - "$SETTINGS" <<'PY'
 import json, os, sys
 p = sys.argv[1]
 s = json.load(open(p)) if os.path.exists(p) else {}
-cmd = lambda st: '"$HOME/.claude/claudebar/claudebar-hook.sh" ' + st
+mood = lambda st: '"$HOME/.claude/claudebar/claudebar-hook.sh" ' + st
+event = '"$HOME/.claude/claudebar/notchclaude-event.sh"'
+permission = '"$HOME/.claude/claudebar/notchclaude-permission.sh"'
+# (event, matcher, command, timeout in seconds)
 wanted = [
-    ("SessionStart", None, "idle"),
-    ("UserPromptSubmit", None, "working"),
-    ("PreToolUse", "*", "working"),
-    ("PostToolUse", "*", "working"),
-    ("Notification", "permission_prompt", "waiting"),
-    ("Stop", None, "done"),
-    ("SessionEnd", None, "end"),
+    # What the mascot is doing (the Touchbar Claude hooks)
+    ("SessionStart", None, mood("idle"), 5),
+    ("UserPromptSubmit", None, mood("working"), 5),
+    ("PreToolUse", "*", mood("working"), 5),
+    ("PostToolUse", "*", mood("working"), 5),
+    ("Notification", "permission_prompt", mood("waiting"), 5),
+    ("Notification", "elicitation_dialog", mood("waiting"), 5),
+    ("Notification", "agent_needs_input", mood("waiting"), 5),
+    ("Stop", None, mood("done"), 5),
+    ("SessionEnd", None, mood("end"), 5),
+    # Notch Claude extras: errors, helpers, tasks, compaction, and noticing when Claude closes
+    ("SessionStart", None, event, 5),
+    ("UserPromptSubmit", None, event, 5),
+    ("Stop", None, event, 5),
+    ("StopFailure", None, event, 5),
+    ("PostToolUseFailure", None, event, 5),
+    ("SubagentStart", None, event, 5),
+    ("SubagentStop", None, event, 5),
+    ("TaskCreated", None, event, 5),
+    ("TaskCompleted", None, event, 5),
+    ("PreCompact", None, event, 5),
+    ("PostCompact", None, event, 5),
+    ("SessionEnd", None, event, 5),
+    # Allow / Deny in the notch (waits at most what you set in Settings, 5 minutes tops)
+    ("PermissionRequest", "*", permission, 300),
 ]
+ours = ("claudebar-hook", "notchclaude-")
 hooks = s.setdefault("hooks", {})
-for ev, matcher, st in wanted:
-    groups = [g for g in hooks.get(ev, []) if not any("claudebar-hook" in h.get("command", "") for h in g.get("hooks", []))]
-    g = {"hooks": [{"type": "command", "command": cmd(st), "timeout": 5}]}
+for ev in {w[0] for w in wanted}:
+    hooks[ev] = [g for g in hooks.get(ev, []) if not any(k in h.get("command", "") for h in g.get("hooks", []) for k in ours)]
+for ev, matcher, command, timeout in wanted:
+    g = {"hooks": [{"type": "command", "command": command, "timeout": timeout}]}
     if matcher: g = {"matcher": matcher, **g}
-    groups.append(g)
-    hooks[ev] = groups
+    hooks[ev].append(g)
 # Status line: only claim it if you don't already have one (it prints nothing).
 if "statusLine" not in s:
     s["statusLine"] = {"type": "command", "command": '"$HOME/.claude/claudebar/claudebar-statusline.sh"'}
