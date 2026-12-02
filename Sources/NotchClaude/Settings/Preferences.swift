@@ -20,6 +20,7 @@ enum PrefKey {
     static let taskProgress = "taskProgress"
     static let usageRings = "usageRings"
     static let compactRing = "compactRing"
+    static let hideMenuBarIcon = "hideMenuBarIcon"
 }
 
 /// User settings, stored in UserDefaults. Read live, so a change in the settings window applies at once.
@@ -43,6 +44,7 @@ final class Preferences {
         PrefKey.taskProgress: true,
         PrefKey.usageRings: true,
         PrefKey.compactRing: false,
+        PrefKey.hideMenuBarIcon: false,
     ]
 
     private let d = UserDefaults.standard
@@ -78,4 +80,6 @@ final class Preferences {
     var taskProgress: Bool { flag(PrefKey.taskProgress) }
     var usageRings: Bool { flag(PrefKey.usageRings) }
     var compactRing: Bool { flag(PrefKey.compactRing) }
+    /// Open the app again (Applications, Spotlight) to get to Settings when the icon is hidden.
+    var hideMenuBarIcon: Bool { flag(PrefKey.hideMenuBarIcon) }
 }

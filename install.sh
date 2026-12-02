@@ -77,6 +77,7 @@ wanted = [
     ("Stop", None, event, 5),
     ("StopFailure", None, event, 5),
     ("PostToolUseFailure", None, event, 5),
+    ("PreToolUse", "TodoWrite", event, 5),          # the older to-do list, for "3/7"
     ("SubagentStart", None, event, 5),
     ("SubagentStop", None, event, 5),
     ("TaskCreated", None, event, 5),

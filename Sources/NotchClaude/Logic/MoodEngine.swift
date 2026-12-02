@@ -61,7 +61,7 @@ enum MoodEngine {
         case .limited:
             sc = MascotScene(mood: .limited, t: t, title: "Out of tokens", subtitle: limitText(store))
         }
-        sc.sweat = store.isSweating && !store.isPreview
+        sc.sweat = store.previewSweat || (store.isSweating && !store.isPreview)
         return sc
     }
 

@@ -39,6 +39,8 @@ final class SessionStore: ObservableObject {
 
     private var preview: (mood: Mood, until: Double)?
     var isPreview: Bool { preview != nil }
+    /// The Sweat preview: Building, with sweat.
+    private(set) var previewSweat = false
 
     private var sources: [DispatchSourceFileSystemObject] = []
     private var timer: Timer?
@@ -145,12 +147,13 @@ final class SessionStore: ObservableObject {
 
         var m = computeMood()
         if let pv = preview {
-            if CACurrentMediaTime() < pv.until { m = pv.mood } else { preview = nil }
+            if CACurrentMediaTime() < pv.until { m = pv.mood } else { preview = nil; previewSweat = false }
         }
         setMood(m)
     }
 
-    func startPreview(_ m: Mood) {
+    func startPreview(_ m: Mood, sweat: Bool = false) {
+        previewSweat = sweat
         preview = (m, CACurrentMediaTime() + (m == .done ? 20 : 12))
         mood = m                        // set directly so the animation restarts even for the same mood
         animStart = CACurrentMediaTime()
@@ -409,7 +412,16 @@ final class SessionStore: ObservableObject {
 
     func projectName(for s: Session) -> String {
         let p = details(for: s.id).0?.project ?? ""
-        return p.isEmpty ? "Claude Code" : p
+        if !p.isEmpty { return p }
+        // No project from the hooks: the folder Claude works in, else the app it runs in.
+        if let f = extras[s.id]?.folder, !f.isEmpty, f != "/" { return f }
+        let lines = meta(s.id)
+        if lines.count > 1, !lines[1].isEmpty, lines[1] != "/" { return (lines[1] as NSString).lastPathComponent }
+        if lines.count > 2, !lines[2].isEmpty,
+           let app = NSRunningApplication.runningApplications(withBundleIdentifier: lines[2]).first?.localizedName {
+            return "\(app) session"
+        }
+        return "Claude Code session"
     }
 
     /// The session's name (from /rename or Claude's own title), else its project.

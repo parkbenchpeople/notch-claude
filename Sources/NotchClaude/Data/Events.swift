@@ -12,6 +12,7 @@ struct TaskItem: Equatable {
     let id: String
     var subject: String
     var done: Bool
+    var active = false        // being worked on right now (older to-do list only)
 }
 
 /// A turn that ended because of an API error (StopFailure).
@@ -29,11 +30,14 @@ struct SessionExtras: Equatable {
     var toolFailureAt: Double?
     var compactingSince: Double?
     var nextColor = 0
+    var folder = ""           // the folder Claude works in, as a last-resort name
+
 
     var taskDone: Int { tasks.filter(\.done).count }
-    var currentTask: TaskItem? { tasks.first { !$0.done } }
+    var currentTask: TaskItem? { tasks.first { $0.active && !$0.done } ?? tasks.first { !$0.done } }
 
     mutating func apply(_ name: String, _ o: [String: Any], at: Double) {
+        if let cwd = o["cwd"] as? String, !cwd.isEmpty { folder = (cwd as NSString).lastPathComponent }
         switch name {
         case "SessionStart":
             failure = nil
@@ -75,6 +79,17 @@ struct SessionExtras: Equatable {
                 if done { tasks[i].done = true }
             } else {
                 tasks.append(TaskItem(id: id, subject: subject, done: done))
+            }
+        case "PreToolUse":
+            // The older to-do list (TodoWrite) sends the whole list every time it changes.
+            guard o["tool_name"] as? String == "TodoWrite",
+                  let todos = (o["tool_input"] as? [String: Any])?["todos"] as? [[String: Any]] else { return }
+            tasks = todos.enumerated().map { i, t in
+                let status = t["status"] as? String ?? ""
+                let content = t["content"] as? String ?? ""
+                let active = t["activeForm"] as? String ?? ""
+                return TaskItem(id: "todo-\(i)", subject: status == "in_progress" && !active.isEmpty ? active : content,
+                                done: status == "completed", active: status == "in_progress")
             }
         case "PreCompact":
             compactingSince = at

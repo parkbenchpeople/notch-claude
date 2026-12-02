@@ -21,7 +21,7 @@ The mascot sits to the left of the notch. The right side tells you what's going 
 
 A few extras on top:
 
-- **Task progress.** When Claude works from a task list, the right side shows `3/7` instead of the time.
+- **Task progress.** When Claude works from a task or to-do list, the right side shows `3/7` instead of the time.
 - **Helpers.** Every subagent Claude starts gets its own small mascot in its own colour, hammering next to Claude (up to five; more show as `+2`).
 - **Sweat.** The mascot sweats when the context window is over 85% full or your 5-hour usage is over 90%.
 - **Tool errors.** A red `!` pops up while Claude keeps working after a failed command.
@@ -61,9 +61,11 @@ Usage limits come from Claude Code's status line, which only runs in Terminal an
 
 ## Settings
 
-Click the mascot in the menu bar and choose **Settings…** (⌘,). Every extra can be switched on or off there: when the notch shows, Allow/Deny and how long Claude waits, the error and out-of-tokens states, sweating, helpers, task progress, usage rings, hover delay, swipes and haptics.
+Click the **gear** in the open notch, or the mascot in the menu bar and choose **Settings…** (⌘,). Every extra can be switched on or off there: when the notch shows, Allow/Deny and how long Claude waits, the error and out-of-tokens states, sweating, helpers, task progress, usage rings, hover delay, swipes and haptics.
 
-**Preview animation** in the same menu lets you try every state without running Claude.
+**Preview animation** in the menu bar menu lets you try every state without running Claude, including Sweating.
+
+You can hide the menu bar icon in Settings. To get back to Settings, use the gear in the open notch, or open Notch Claude again from Applications or Spotlight while it's running.
 
 <br>
 

@@ -20,6 +20,7 @@ struct SettingsView: View {
     @AppStorage(PrefKey.taskProgress) private var taskProgress = true
     @AppStorage(PrefKey.usageRings) private var usageRings = true
     @AppStorage(PrefKey.compactRing) private var compactRing = false
+    @AppStorage(PrefKey.hideMenuBarIcon) private var hideMenuBarIcon = false
 
     var body: some View {
         Form {
@@ -57,6 +58,16 @@ struct SettingsView: View {
                 Toggle("Task progress (3/7) instead of time", isOn: $taskProgress)
                 Toggle("Usage rings in the open notch", isOn: $usageRings)
                 Toggle("Small usage ring in the closed notch", isOn: $compactRing)
+            }
+
+            Section {
+                Toggle("Hide the menu bar icon", isOn: $hideMenuBarIcon)
+            } header: {
+                Text("Menu bar")
+            } footer: {
+                Text("To get back here, use the gear in the open notch, or open Notch Claude again from Applications or Spotlight.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Feel") {

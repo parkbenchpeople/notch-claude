@@ -52,14 +52,14 @@ struct ExpandedView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            Button { controller.tap() } label: {
-                Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: 15, weight: .medium))
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(.white.opacity(0.1)))
+            HStack(spacing: 6) {
+                RoundIconButton(symbol: "gearshape", size: 13, help: "Settings") {
+                    SettingsWindow.show()
+                }
+                RoundIconButton(symbol: "arrow.up.forward.app", size: 15, help: "Jump to Claude") {
+                    controller.tap()
+                }
             }
-            .buttonStyle(.plain)
-            .help("Jump to Claude")
         }
         .contentShape(Rectangle())
         .onTapGesture { controller.tap() }
@@ -317,6 +317,29 @@ struct PermissionCard: View {
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 10).fill(Palette.gold.opacity(0.08)))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Palette.gold.opacity(0.35), lineWidth: 1))
+    }
+}
+
+/// A round icon button for the open notch (Settings, Jump to Claude).
+struct RoundIconButton: View {
+    var symbol: String
+    var size: CGFloat
+    var help: String
+    var action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .medium))
+                .foregroundStyle(.white.opacity(hover ? 1 : 0.85))
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(.white.opacity(hover ? 0.18 : 0.1)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(help)
     }
 }
 

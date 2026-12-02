@@ -15,7 +15,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.start()
         controller = NotchController(store: store, prefs: prefs)
         controller.start()
-        menuBar = MenuBar(store: store, controller: controller)
+        menuBar = MenuBar(store: store, controller: controller, prefs: prefs)
+    }
+
+    /// Opened again from Applications or Spotlight while running: show Settings.
+    /// This is the way back in when the menu bar icon is hidden.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        SettingsWindow.show()
+        return false
     }
 
     func applicationWillTerminate(_ n: Notification) {

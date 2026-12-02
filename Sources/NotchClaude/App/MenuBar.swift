@@ -13,10 +13,24 @@ final class MenuBar: NSObject, NSMenuDelegate {
     static let authorURL = URL(string: "https://github.com/parkbenchpeople")!
     static let upstreamURL = URL(string: "https://github.com/nokzon/touchbar-claude")!
 
-    init(store: SessionStore, controller: NotchController) {
+    private let prefs: Preferences
+
+    init(store: SessionStore, controller: NotchController, prefs: Preferences) {
         self.store = store
         self.controller = controller
+        self.prefs = prefs
         super.init()
+        item.isVisible = !prefs.hideMenuBarIcon
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    let visible = !self.prefs.hideMenuBarIcon
+                    if self.item.isVisible != visible { self.item.isVisible = visible }
+                }
+            }
+            .store(in: &bag)
         item.button?.image = MascotIcon.image(store.mood)
         item.button?.toolTip = "Notch Claude"
         item.menu = buildMenu()
@@ -48,6 +62,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
             it.target = self
             it.representedObject = m.rawValue
         }
+        let sweat = previewMenu.addItem(withTitle: "Sweating", action: #selector(preview(_:)), keyEquivalent: "")
+        sweat.target = self
+        sweat.representedObject = "sweat"
         let p = menu.addItem(withTitle: "Preview animation", action: nil, keyEquivalent: "")
         menu.setSubmenu(previewMenu, for: p)
         add(menu, "Settings…", #selector(openSettings)).keyEquivalent = ","
@@ -79,8 +96,14 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc private func openSettings() { SettingsWindow.show() }
 
     @objc private func preview(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let m = Mood(rawValue: raw) else { return }
-        store.startPreview(m)
+        guard let raw = sender.representedObject as? String else { return }
+        if raw == "sweat" {
+            store.startPreview(.working, sweat: true)
+        } else if let m = Mood(rawValue: raw) {
+            store.startPreview(m)
+        } else {
+            return
+        }
         controller.peek(seconds: 6)
     }
 
