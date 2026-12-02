@@ -1,1 +1,134 @@
-# notch-claude-
+# Notch Claude
+
+A little Claude guy in your MacBook notch that shows what Claude Code is doing.
+
+Notch Claude is a fork of [Touchbar Claude](https://github.com/nokzon/touchbar-claude) by Janelle Tan. Same mascot, same animations, same Claude Code hooks. It just lives in the notch now, since most Macs no longer have a Touch Bar.
+
+<br>
+
+## What it shows
+
+The mascot sits to the left of the notch. The right side tells you what's going on in a word or two.
+
+| State | Left of the notch | Right of the notch | What happens |
+|---|---|---|---|
+| **Ready** | Mascot breathing and blinking | Grey dot | Nothing, it stays quiet |
+| **Building** | Mascot hammering | Activity icon and time, e.g. `✎ 2m` | Nothing, you can keep working |
+| **Needs you** | Mascot waving | Pulsing dot and "You" | Pops open for 4 seconds |
+| **Done** | Happy stomp, then a flag | `✓` and how long it took | Pops open for 3 seconds |
+
+With more than one session running you'll see a count like `×2`.
+
+<br>
+
+## Hover, click and swipe
+
+- **Hover** over the notch for a moment to open it. It shows the model, context used, your 5-hour and weekly usage, the project and branch, and a list of your other sessions.
+- **Click** the mascot (or a session in the list) to jump back to that Claude session.
+- **Swipe down** with two fingers on the notch to open it, **swipe up** to close it.
+
+What you see in the details depends on where you use Claude Code:
+
+| Detail | Claude app | Terminal |
+|---|:---:|:---:|
+| Model and effort | ✓ | ✓ |
+| Context used | ✓ | ✓ |
+| Context limit | – | ✓ |
+| 5-hour and weekly usage | – | ✓ |
+| Project and branch | ✓ | ✓ |
+
+Usage limits come from Claude Code's status line, which only runs in Terminal and only for Claude subscriptions. They're hidden when they might be out of date (more than 5 minutes after Claude's latest reply). If you already use your own status line, the installer leaves it alone and the usage figures won't show.
+
+<br>
+
+## Settings
+
+Click the mascot in the menu bar:
+
+- **Show in notch while Ready.** Turn this off to only see the notch view when something happens.
+- **Pop open when Claude needs you or is done**
+- **Open on hover**
+- **Swipe down to open, up to close**
+- **Haptic feedback**
+- **Preview animation.** Try each state without running Claude.
+
+<br>
+
+## Requirements
+
+- macOS 14 Sonoma or later
+- A MacBook with a notch. On other Macs it still works: it pops up as a small floating panel at the top of the screen instead.
+- Swift 6 or later to build it: the Xcode Command Line Tools are enough (`xcode-select --install`). Check with `swift --version`.
+
+<br>
+
+## Install
+
+```bash
+git clone https://github.com/parkbenchpeople/notch-claude
+cd notch-claude
+./install.sh
+```
+
+The installer builds the app, sets up the Claude Code hooks in `~/.claude/settings.json` (a backup is saved next to it) and starts it. To start it automatically every time you log in, run `./install.sh --login` instead.
+
+- **Start it:** `open "build/Notch Claude.app"`
+- **After changing the code:** `./build.sh`, then quit from the menu bar icon and open it again
+- **Update:** `git pull`, then `./install.sh` again
+
+Already using Touchbar Claude? That's fine. Both apps use the same hooks, so they can run side by side.
+
+<br>
+
+## Uninstall
+
+```bash
+./install.sh --uninstall
+```
+
+This removes the hooks too, unless Touchbar Claude is still running.
+
+<br>
+
+## How it works
+
+```
+Claude Code ──hooks──────▶ ~/.claude/claudebar/sessions/<id>   one line per session: state, times, tool
+            ──statusline─▶ ~/.claude/claudebar/status/<id>.json  model, context, usage limits
+                                    │
+                         Notch Claude (menu bar app)
+                         ├─ SessionStore     watches the folder, works out the mood
+                         ├─ MoodEngine       titles, labels, icons, colours
+                         ├─ NotchController  hidden / compact / expanded, hover, swipe, peeks
+                         └─ MascotView       the original pixel renderer, drawn in the notch
+```
+
+```
+Sources/NotchClaude/
+├── App/        NotchClaudeApp.swift (entry point), MenuBar.swift
+├── Data/       SessionStore.swift, SessionDetails.swift (transcript + usage reading)
+├── Logic/      MoodEngine.swift
+├── Mascot/     Mascot.swift (the original renderer), MascotView.swift
+├── Notch/      NotchController.swift, CompactViews.swift, ExpandedView.swift, Interaction.swift
+└── Settings/   Preferences.swift
+Vendor/DynamicNotchKit/   bundled notch window library (MIT)
+hooks/          claudebar-hook.sh, claudebar-statusline.sh (unchanged from Touchbar Claude)
+```
+
+The notch window comes from [DynamicNotchKit](https://github.com/MrKai77/DynamicNotchKit). A copy of version 1.1.0 is bundled in `Vendor/DynamicNotchKit`, with its two SwiftUI macros written out by hand so it builds without the full Xcode app. The interaction tuning (a 0.3 s hover delay, a guard against false hover exits when the notch grows, the spring settings, the swipe distance and haptics throttling) was learned from reading how [Atoll](https://github.com/Ebullioscopic/Atoll) does it. No Atoll code is used.
+
+<br>
+
+## Credits
+
+- **[Touchbar Claude](https://github.com/nokzon/touchbar-claude)** by [Janelle Tan](https://github.com/nokzon): the mascot, its animations, the hooks and the session logic. MIT licence.
+- **[DynamicNotchKit](https://github.com/MrKai77/DynamicNotchKit)** by Kai Azim: the notch window. MIT licence, bundled with two small build changes.
+- **[Atoll](https://github.com/Ebullioscopic/Atoll)**: inspiration for how the notch should feel.
+
+<br>
+
+## License
+
+Notch Claude is made by [Parkbench People](https://github.com/parkbenchpeople), based on Touchbar Claude by [Janelle Tan](https://github.com/nokzon). Released under the [MIT License](LICENSE).
+
+If you share or build on this, please keep both copyright notices and link back to this project and to [Touchbar Claude](https://github.com/nokzon/touchbar-claude).
