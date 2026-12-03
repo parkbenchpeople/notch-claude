@@ -9,6 +9,8 @@ struct SessionDetails: Equatable {
     var lastReply: Date?
     var project = ""
     var branch = ""
+    var title = ""            // the chat's title: one you gave it, else Claude's own, else its summary
+    var titleRank = 0         // 3 your own, 2 Claude's, 1 summary: a weaker one never replaces a stronger one
 
     var modelName: String { Self.prettyModel(model) }
 
@@ -66,6 +68,15 @@ final class TranscriptReader {
         guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return }
         if (obj["isSidechain"] as? Bool) == true { return }   // subagent traffic: not the main context
         if obj["subtype"] as? String == "compact_boundary" { c.details.contextTokens = 0 }   // unknown until the next reply
+        // The chat's title, as the Claude app and /rename store it in the transcript.
+        let titles: [(String, String, Int)] = [("custom-title", "customTitle", 3), ("ai-title", "aiTitle", 2), ("summary", "summary", 1)]
+        if let type = obj["type"] as? String, let (_, key, rank) = titles.first(where: { $0.0 == type }) {
+            if let t = obj[key] as? String, !t.isEmpty, rank >= c.details.titleRank {
+                c.details.title = t
+                c.details.titleRank = rank
+            }
+            return
+        }
         guard obj["type"] as? String == "assistant", let msg = obj["message"] as? [String: Any],
               let model = msg["model"] as? String, model != "<synthetic>" else { return }   // synthetic: error notices, not replies
         let u = msg["usage"] as? [String: Any] ?? [:]

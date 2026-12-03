@@ -81,15 +81,16 @@ struct SessionExtras: Equatable {
                 tasks.append(TaskItem(id: id, subject: subject, done: done))
             }
         case "PreToolUse":
-            // The older to-do list (TodoWrite) sends the whole list every time it changes.
-            guard o["tool_name"] as? String == "TodoWrite",
-                  let todos = (o["tool_input"] as? [String: Any])?["todos"] as? [[String: Any]] else { return }
-            tasks = todos.enumerated().map { i, t in
-                let status = t["status"] as? String ?? ""
-                let content = t["content"] as? String ?? ""
-                let active = t["activeForm"] as? String ?? ""
-                return TaskItem(id: "todo-\(i)", subject: status == "in_progress" && !active.isEmpty ? active : content,
-                                done: status == "completed", active: status == "in_progress")
+            // A plan sent whole each time it changes: Claude Code's to-do list (TodoWrite), or the
+            // Claude app's plan (a tool named …update_plan). Each step: its words and its status.
+            let tool = o["tool_name"] as? String ?? ""
+            guard tool == "TodoWrite" || tool.hasSuffix("update_plan"),
+                  let input = o["tool_input"] as? [String: Any], let steps = Self.planSteps(input), !steps.isEmpty else { return }
+            tasks = steps.enumerated().map { i, t in
+                let status = ((t["status"] as? String) ?? (t["state"] as? String) ?? "").lowercased()
+                let done = ["completed", "complete", "done", "finished"].contains(status) || (t["done"] as? Bool) == true || (t["completed"] as? Bool) == true
+                let active = !done && ["in_progress", "in-progress", "active", "running", "doing", "current"].contains(status)
+                return TaskItem(id: "plan-\(i)", subject: Self.stepText(t, active: active), done: done, active: active)
             }
         case "PreCompact":
             compactingSince = at
@@ -100,6 +101,25 @@ struct SessionExtras: Equatable {
         }
         // A subagent that never reported back (Claude was stopped) shouldn't hang around forever.
         subagents.removeAll { at - $0.started > 30 * 60 }
+    }
+}
+
+extension SessionExtras {
+    /// The list of steps in a plan tool's input, whatever its key is called.
+    static func planSteps(_ input: [String: Any]) -> [[String: Any]]? {
+        for key in ["todos", "plan", "steps", "items", "tasks"] {
+            if let a = input[key] as? [[String: Any]] { return a }
+        }
+        return input.values.compactMap { $0 as? [[String: Any]] }.first
+    }
+
+    /// A step's words: what it's doing now while it's under way, else its name.
+    static func stepText(_ t: [String: Any], active: Bool) -> String {
+        if active, let a = t["activeForm"] as? String, !a.isEmpty { return a }
+        for key in ["content", "title", "step", "text", "name", "subject", "description", "label"] {
+            if let s = t[key] as? String, !s.isEmpty { return s }
+        }
+        return ""
     }
 }
 

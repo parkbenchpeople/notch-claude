@@ -135,7 +135,10 @@ enum MoodEngine {
         case "WebFetch", "WebSearch": return "Browsing the web"
         case "Task", "Agent": return "Running a subagent"
         case "TodoWrite", "TaskCreate", "TaskUpdate": return "Planning"
-        default: return tool.hasPrefix("mcp__") ? "Using a tool" : tool
+        default:
+            if tool.hasSuffix("update_plan") { return "Planning" }
+            if tool.hasSuffix("wrap_up") { return "Wrapping up" }
+            return tool.hasPrefix("mcp__") ? "Using a tool" : tool
         }
     }
 
@@ -150,7 +153,7 @@ enum MoodEngine {
         case "WebFetch", "WebSearch": return "globe"
         case "Task", "Agent": return "person.2"
         case "TodoWrite", "TaskCreate", "TaskUpdate": return "checklist"
-        default: return "wrench.and.screwdriver"
+        default: return tool.hasSuffix("update_plan") ? "checklist" : "wrench.and.screwdriver"
         }
     }
 

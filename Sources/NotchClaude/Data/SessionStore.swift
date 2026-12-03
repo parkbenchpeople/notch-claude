@@ -424,8 +424,10 @@ final class SessionStore: ObservableObject {
         return "Claude Code session"
     }
 
-    /// The session's name (from /rename or Claude's own title), else its project.
+    /// The session's name: its title (as the Claude app shows it, or from /rename), else its project.
     func displayName(for s: Session) -> String {
+        let t = details(for: s.id).0?.title ?? ""
+        if !t.isEmpty { return t }
         let n = status(for: s.id)?.sessionName ?? ""
         return n.isEmpty ? projectName(for: s) : n
     }

@@ -179,9 +179,10 @@ struct ExpandedView: View {
 
     @ViewBuilder private var tasks: some View {
         if store.prefs.taskProgress, let s = store.focusSession, let x = store.extras[s.id], !x.tasks.isEmpty {
+            let window = Self.stepWindow(x)
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text("TASKS")
+                    Text("STEPS")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.45))
                     Spacer()
@@ -190,14 +191,27 @@ struct ExpandedView: View {
                         .foregroundStyle(.white.opacity(0.7))
                 }
                 GaugeBar(pct: Double(x.taskDone) / Double(x.tasks.count), width: Self.width, color: Palette.clay)
-                if let current = x.currentTask, !current.subject.isEmpty {
-                    Text(current.subject)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.75))
-                        .lineLimit(1)
+                    .padding(.bottom, 2)
+                ForEach(window.items, id: \.id) { step in
+                    StepRow(step: step, current: step.id == x.currentTask?.id)
+                }
+                if window.more > 0 {
+                    Text("+\(window.more) more")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .padding(.leading, 22)
                 }
             }
         }
+    }
+
+    /// Up to five steps, around the one Claude is on.
+    static func stepWindow(_ x: SessionExtras) -> (items: [TaskItem], more: Int) {
+        let all = x.tasks, n = 5
+        guard all.count > n else { return (all, 0) }
+        let cur = all.firstIndex { $0.id == x.currentTask?.id } ?? all.count - 1
+        let start = max(0, min(cur - 1, all.count - n))
+        return (Array(all[start..<(start + n)]), all.count - n)
     }
 
     // MARK: Subagents
@@ -425,6 +439,33 @@ struct Chip: View {
                     .font(.system(size: 12, weight: .medium).monospacedDigit())
                     .lineLimit(1)
             }
+        }
+    }
+}
+
+/// One step of Claude's plan: done, under way, or still to come.
+struct StepRow: View {
+    var step: TaskItem
+    var current: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Group {
+                if step.done {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green)
+                } else if current {
+                    Image(systemName: "circle.dotted").foregroundStyle(Palette.clay)
+                } else {
+                    Image(systemName: "circle").foregroundStyle(.white.opacity(0.35))
+                }
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .frame(width: 14)
+            Text(step.subject.isEmpty ? "Step" : step.subject)
+                .font(.system(size: 12, weight: current ? .semibold : .regular))
+                .foregroundStyle(.white.opacity(step.done ? 0.5 : current ? 0.95 : 0.7))
+                .strikethrough(false)
+                .lineLimit(1)
         }
     }
 }
