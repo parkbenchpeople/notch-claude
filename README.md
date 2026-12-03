@@ -1,4 +1,4 @@
-# Notch Claude
+# Notch buddy for Claude Code
 
 A little Claude guy in your MacBook notch that shows what Claude Code is doing.
 
