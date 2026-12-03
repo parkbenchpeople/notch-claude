@@ -81,8 +81,7 @@ final class NotchController: ObservableObject {
             .store(in: &bag)
 
         // Claude opened or closed: show or hide the notch view.
-        store.$sessions
-            .map(\.isEmpty)
+        store.$claudeOpen
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.settingsChanged() } }
@@ -112,7 +111,7 @@ final class NotchController: ObservableObject {
 
     /// What the notch shows when nothing is going on.
     var resting: Presentation {
-        if prefs.onlyWhenRunning && store.sessions.isEmpty && !store.isPreview { return .hidden }
+        if prefs.onlyWhenRunning && !store.claudeOpen && !store.isPreview { return .hidden }
         return prefs.hideWhenIdle && store.mood == .idle ? .hidden : .compact
     }
 
@@ -150,7 +149,7 @@ final class NotchController: ObservableObject {
     /// Settings changed: show or hide the compact view to match.
     func settingsChanged() {
         if presentation != .expanded { apply(resting) }
-        else if store.sessions.isEmpty && prefs.onlyWhenRunning && !isHovering && peekTask == nil && !holdOpen { apply(resting) }
+        else if !store.claudeOpen && prefs.onlyWhenRunning && !isHovering && peekTask == nil && !holdOpen { apply(resting) }
     }
 
     /// Open for a while, then go back to resting unless the pointer is on the notch.

@@ -21,6 +21,7 @@ enum PrefKey {
     static let usageRings = "usageRings"
     static let compactRing = "compactRing"
     static let hideMenuBarIcon = "hideMenuBarIcon"
+    static let followChats = "followChats"
 }
 
 /// User settings, stored in UserDefaults. Read live, so a change in the settings window applies at once.
@@ -45,6 +46,7 @@ final class Preferences {
         PrefKey.usageRings: true,
         PrefKey.compactRing: false,
         PrefKey.hideMenuBarIcon: false,
+        PrefKey.followChats: true,
     ]
 
     private let d = UserDefaults.standard
@@ -55,7 +57,7 @@ final class Preferences {
 
     private func flag(_ key: String) -> Bool { d.bool(forKey: key) }
 
-    /// Only show the notch view while a Claude Code session is open.
+    /// Only show the notch view while Claude is open: the Claude app, or a Claude Code session.
     var onlyWhenRunning: Bool { flag(PrefKey.onlyWhenRunning) }
 
     /// Hide the notch view while Claude is Ready (only show when something happens).
@@ -82,4 +84,6 @@ final class Preferences {
     var compactRing: Bool { flag(PrefKey.compactRing) }
     /// Open the app again (Applications, Spotlight) to get to Settings when the icon is hidden.
     var hideMenuBarIcon: Bool { flag(PrefKey.hideMenuBarIcon) }
+    /// Follow regular chats in the Claude app (needs Accessibility access).
+    var followChats: Bool { flag(PrefKey.followChats) }
 }

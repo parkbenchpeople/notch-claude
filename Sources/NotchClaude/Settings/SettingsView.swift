@@ -21,14 +21,42 @@ struct SettingsView: View {
     @AppStorage(PrefKey.usageRings) private var usageRings = true
     @AppStorage(PrefKey.compactRing) private var compactRing = false
     @AppStorage(PrefKey.hideMenuBarIcon) private var hideMenuBarIcon = false
+    @AppStorage(PrefKey.followChats) private var followChats = true
+    @State private var hasAccess = ChatWatcher.hasAccess
+    private let accessCheck = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         Form {
             Section("When to show") {
-                Toggle("Only while a Claude Code session is open", isOn: $onlyWhenRunning)
+                Toggle("Only while Claude is open", isOn: $onlyWhenRunning)
                 Toggle("Show while Claude is Ready", isOn: Binding(get: { !hideWhenIdle }, set: { hideWhenIdle = !$0 }))
                 Toggle("Pop open when Claude needs you, is done, hits an error or runs out", isOn: $peekOnChange)
             }
+
+            Section {
+                Toggle("Follow regular Claude chats", isOn: $followChats)
+                    .onChange(of: followChats) { _, on in if on && !hasAccess { ChatWatcher.requestAccess() } }
+                if followChats && !hasAccess {
+                    HStack {
+                        Label("Needs Accessibility access", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Spacer()
+                        Button("Give access…") {
+                            ChatWatcher.requestAccess()
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("Claude chats")
+            } footer: {
+                Text("Shows Building while Claude writes an answer in the Claude app, and Done when it's finished. Notch Claude only looks for the Stop button and the window title. It never reads your messages.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .onReceive(accessCheck) { _ in hasAccess = ChatWatcher.hasAccess }
 
             Section {
                 Toggle("Allow and Deny buttons in the notch", isOn: $permissionButtons)

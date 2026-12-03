@@ -36,6 +36,13 @@ final class SessionStore: ObservableObject {
     @Published private(set) var usage: AccountUsage?
     @Published private(set) var mood: Mood = .idle
     @Published private(set) var animStart = CACurrentMediaTime()
+    /// Claude is open: the desktop app runs, or a Claude Code session is open somewhere.
+    @Published private(set) var claudeOpen = false
+
+    /// Regular chats in the Claude app, followed through its Stop and Send buttons.
+    let chats: ChatWatcher
+    static let chatId = "claude-chat"
+    private var chatSession: Session?
 
     private var preview: (mood: Mood, until: Double)?
     var isPreview: Bool { preview != nil }
@@ -51,6 +58,7 @@ final class SessionStore: ObservableObject {
 
     init(prefs: Preferences) {
         self.prefs = prefs
+        self.chats = ChatWatcher(prefs: prefs)
     }
 
     // MARK: Watching
@@ -61,6 +69,8 @@ final class SessionStore: ObservableObject {
             try? fm.createDirectory(at: d, withIntermediateDirectories: true)
         }
         watch()
+        chats.onChange = { [weak self] in self?.refresh() }
+        chats.start()
         // Time changes the mood too (Done goes back to Ready after a minute), so look again
         // every couple of seconds even when no file changed. This also re-arms the watchers.
         let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
@@ -131,7 +141,9 @@ final class SessionStore: ObservableObject {
     }
 
     func refresh() {
-        let list = Self.readSessions()
+        var list = Self.readSessions()
+        updateChat(hookSessions: list)
+        if let c = chatSession { list.append(c) }
         if list != sessions { sessions = list }
 
         var x = extras
@@ -141,6 +153,9 @@ final class SessionStore: ObservableObject {
 
         let p = readPermissions()
         if p != permissions { permissions = p }
+
+        let open = !list.isEmpty || chats.appRunning
+        if open != claudeOpen { claudeOpen = open }
 
         let u = Self.readUsage()
         if u != usage { usage = u }
@@ -163,6 +178,37 @@ final class SessionStore: ObservableObject {
         guard m != mood else { return }
         mood = m
         animStart = CACurrentMediaTime()
+    }
+
+    // MARK: Regular chats
+
+    /// Turns what the chat watcher sees into a session of its own: working while
+    /// Claude writes, done for a minute after, then gone.
+    private func updateChat(hookSessions: [Session]) {
+        let now = Date().timeIntervalSince1970
+        // A Claude Code session in the Claude app shows the same Stop button. Don't count it twice.
+        let codeInApp = hookSessions.contains { s in
+            s.state == "working" && meta(s.id).dropFirst(2).first == ChatWatcher.bundleId
+        }
+        if chats.phase == .writing && !codeInApp {
+            if var c = chatSession, c.state == "working" {
+                c.updated = now
+                chatSession = c
+            } else {
+                chatSession = Session(id: Self.chatId, state: "working", since: now, workStart: now, updated: now, tool: "chat")
+            }
+            return
+        }
+        guard var c = chatSession else { return }
+        if c.state == "working" {
+            if chats.phase == .none && !chats.appRunning { chatSession = nil; return }   // app closed mid-answer
+            c.state = "done"
+            c.since = now
+            c.updated = now
+            chatSession = c
+        } else if now - c.since > Self.doneHold || !chats.appRunning {
+            chatSession = nil
+        }
     }
 
     // MARK: Reading files
@@ -411,6 +457,7 @@ final class SessionStore: ObservableObject {
     }
 
     func projectName(for s: Session) -> String {
+        if s.id == Self.chatId { return "Claude chat" }
         let p = details(for: s.id).0?.project ?? ""
         if !p.isEmpty { return p }
         // No project from the hooks: the folder Claude works in, else the app it runs in.
@@ -426,6 +473,7 @@ final class SessionStore: ObservableObject {
 
     /// The session's name: its title (as the Claude app shows it, or from /rename), else its project.
     func displayName(for s: Session) -> String {
+        if s.id == Self.chatId { return chats.title.isEmpty ? "Claude chat" : chats.title }
         let t = details(for: s.id).0?.title ?? ""
         if !t.isEmpty { return t }
         let n = status(for: s.id)?.sessionName ?? ""

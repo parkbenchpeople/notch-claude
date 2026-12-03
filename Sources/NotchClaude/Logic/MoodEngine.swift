@@ -128,6 +128,7 @@ enum MoodEngine {
     static func label(for tool: String) -> String {
         switch tool {
         case "": return "Thinking"
+        case "chat": return "Writing an answer"
         case "Bash", "BashOutput", "KillShell": return "Running a command"
         case "Edit", "MultiEdit", "Write", "NotebookEdit": return "Editing files"
         case "Read": return "Reading files"
